@@ -40,7 +40,7 @@ You need Python 3.9 or newer on your PATH. On macOS, install the Command Line To
 
 ### Privacy
 
-Everything is local. The history lives in `~/.bilinc/memory-history/claude-code/`, readable by you alone. It stays when you uninstall the plugin. Nothing leaves your machine unless you turn Cloud on.
+Everything is local. The history lives in `~/.bilinc/memory-history/claude-code/`, readable by you alone. It stays when you uninstall the plugin. Nothing leaves your machine unless you turn Cloud or Trace on.
 
 Delete the history any time with `/bilinc:wipe-local`. That deletes the journal. Your memory files and `CLAUDE.md` are not touched.
 
@@ -56,6 +56,14 @@ Before anything is sent, `/bilinc:cloud on` shows you what would be uploaded, wh
 
 To use Cloud you need a Bilinc API key. The commands that skills run cannot read the key saved in the plugin settings. Set `BILINC_API_KEY` in your shell, or run `bilinc login`. Without a key, `cloud on`, `push` and `pull` tell you so and change nothing.
 
+### Trace is opt-in
+
+Trace records, for your Bilinc Cloud workspace, which memories each completed tool call read. It is off until you run `/bilinc:trace on`, and `/bilinc:trace off` stops it.
+
+- **What is sent:** for a Bilinc recall, just its `recall_id`. For a Bilinc remember or revise, the key and its new version. For other tools, the tool name, a sha256 of its input and whether it worked; Read, Glob, Grep and LS are skipped. Recalled memories and a tool's input or output are never sent.
+- **The key:** if this machine is signed in with `bilinc login`, `trace on` asks Bilinc for a trace key for this machine and saves it in `~/.config/bilinc/config.json` (0600). A trace key sends trace events and nothing else: it cannot read or change memory, and it stops working when the key that asked for it is revoked; run `/bilinc:trace on` again after that. Without `bilinc login`, create a trace key on bilinc.space and save it in the plugin setting `trace_api_key`.
+- Events wait in `~/.bilinc/memory-history/claude-code/trace/` and are sent in the background, so a slow network does not hold a session up.
+
 ### Commands
 
 | Command | What it does |
@@ -69,6 +77,7 @@ To use Cloud you need a Bilinc API key. The commands that skills run cannot read
 | `/bilinc:push` | Uploads pending versions now |
 | `/bilinc:pull` | Gets memory from another machine, after a preview |
 | `/bilinc:link <id>` | Links this project to an existing Cloud project |
+| `/bilinc:trace on\|off\|status` | Turns Trace on or off, or shows what it sent |
 | `/bilinc:wipe-local` | Deletes the local history after you confirm. `--object <sha>` purges one version |
 
 Every command that writes shows a preview first and waits for your confirmation before it writes. `undo` and `restore` write the file themselves, so they also work in plan mode and when file edits are denied.

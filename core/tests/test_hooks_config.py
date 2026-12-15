@@ -43,7 +43,7 @@ class HooksJsonTests(unittest.TestCase):
     def test_top_level_wrapper(self):
         self.assertIn("hooks", self.doc)
         self.assertTrue(set(self.doc) <= {"description", "hooks"})
-        self.assertEqual(set(self.events), {"SessionStart", "PostToolUse", "FileChanged", "Stop"})
+        self.assertEqual(set(self.events), {"SessionStart", "PreToolUse", "PostToolUse", "FileChanged", "Stop"})
 
     def test_every_hook_runs_run_sh_in_exec_form_with_its_event(self):
         for event, groups in self.events.items():
@@ -53,17 +53,30 @@ class HooksJsonTests(unittest.TestCase):
                 for h in group["hooks"]:
                     self.assertEqual(h["type"], "command")
                     self.assertEqual(h["command"], "sh")  # exec form: no shell parsing, no quoting traps
-                    self.assertEqual(h["args"], ["${CLAUDE_PLUGIN_ROOT}/hooks/run.sh", event])
+                    # Trace (opt-in) runs on every tool call under its own names, kept apart from memory capture.
+                    expected = {"PreToolUse": "TracePre"}.get(event, event)
+                    if event == "PostToolUse" and group.get("matcher") == "*":
+                        expected = "TracePost"
+                    self.assertEqual(h["args"], ["${CLAUDE_PLUGIN_ROOT}/hooks/run.sh", expected])
                     self.assertTrue(set(h) <= ALLOWED_HANDLER_KEYS, set(h) - ALLOWED_HANDLER_KEYS)
                     self.assertIsInstance(h["timeout"], int)
                     self.assertTrue(0 < h["timeout"] <= 30)
 
     def test_post_tool_use_matcher_and_async(self):
-        (group,) = self.events["PostToolUse"]
-        self.assertEqual(group["matcher"], "Write|Edit|MultiEdit|NotebookEdit")
-        (h,) = group["hooks"]
+        capture, trace = self.events["PostToolUse"]
+        self.assertEqual(capture["matcher"], "Write|Edit|MultiEdit|NotebookEdit")
+        (h,) = capture["hooks"]
         self.assertIs(h["async"], True)
         self.assertEqual(h["timeout"], 10)
+        self.assertEqual(trace["matcher"], "*")
+        self.assertIs(trace["hooks"][0]["async"], True)
+
+    def test_trace_pre_tool_use_is_short_and_synchronous(self):
+        (group,) = self.events["PreToolUse"]
+        self.assertEqual(group["matcher"], "*")
+        (h,) = group["hooks"]
+        self.assertNotIn("async", h)
+        self.assertLessEqual(h["timeout"], 3)
 
     def test_file_changed_has_no_matcher(self):
         # A matcher on FileChanged is also a watch list of literal file names; "*" would watch a file

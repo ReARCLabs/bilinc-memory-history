@@ -7,7 +7,10 @@
           {
             "type": "command",
             "command": "sh",
-            "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/run.sh", "SessionStart"],
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/run.sh",
+              "SessionStart"
+            ],
             "timeout": 15
           }
         ]
@@ -20,7 +23,25 @@
           {
             "type": "command",
             "command": "sh",
-            "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/run.sh", "PostToolUse"],
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/run.sh",
+              "PostToolUse"
+            ],
+            "async": true,
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/run.sh",
+              "TracePost"
+            ],
             "async": true,
             "timeout": 10
           }
@@ -33,7 +54,10 @@
           {
             "type": "command",
             "command": "sh",
-            "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/run.sh", "FileChanged"],
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/run.sh",
+              "FileChanged"
+            ],
             "timeout": 10
           }
         ]
@@ -45,9 +69,28 @@
           {
             "type": "command",
             "command": "sh",
-            "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/run.sh", "Stop"],
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/run.sh",
+              "Stop"
+            ],
             "async": true,
             "timeout": 20
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/run.sh",
+              "TracePre"
+            ],
+            "timeout": 3
           }
         ]
       }

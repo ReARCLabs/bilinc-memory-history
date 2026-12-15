@@ -34,6 +34,8 @@ CLOUD_SUPPORTED = True
 AFTER_RESTORE_NOTE = ""
 MEMORY_MD_LOAD_LIMIT = True
 COMMAND_PREFIX = "/bilinc:"
+# Its PreToolUse/PostToolUse hooks feed Bilinc Trace.
+TRACE_HOOKS = True
 CLOUD_SOURCE = "claude-code-plugin"
 CLOUD_KEY_PREFIX = AGENT + ":"
 

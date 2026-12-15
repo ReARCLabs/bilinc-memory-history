@@ -1365,6 +1365,24 @@ def _resolve_sha(value):
     raise CmdError("Give the full 64-character sha, or at least 8 hex characters.")
 
 
+def cmd_trace(args, client=None):
+    """Bilinc Trace: on, off or status. The trace key comes only from the plugin setting, the environment or the
+    saved config, never from an argument, so it is never typed into a chat."""
+    from . import trace
+
+    if not getattr(paths.agent(), "TRACE_HOOKS", False):
+        raise CmdError("Bilinc Trace needs the Claude Code hooks; %s does not report tool calls yet. Nothing was changed." % _agent_name())
+    if args.action == "on":
+        ok, lines = trace.turn_on()
+        for line in lines:
+            out(dn(line))
+        return 0 if ok else 1
+    lines = trace.turn_off() if args.action == "off" else trace.status()
+    for line in lines:
+        out(dn(line))
+    return 0
+
+
 def cmd_wipe_local(args, client=None):
     j = _open_journal()
     if args.object:
@@ -1469,6 +1487,10 @@ def build_parser():
     s.add_argument("--yes", action="store_true")
     common(s)
     s.set_defaults(func=cmd_link)
+
+    s = sub.add_parser("trace", help="Bilinc Trace: which memories each action read")
+    s.add_argument("action", choices=("on", "off", "status"))
+    s.set_defaults(func=cmd_trace)
 
     s = sub.add_parser("wipe-local", help="delete the local journal")
     s.add_argument("--yes", action="store_true")

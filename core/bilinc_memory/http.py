@@ -14,6 +14,10 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+from . import __version__
+
+USER_AGENT = "bilinc-memory-history/%s" % __version__
+
 DEFAULT_BASE_URL = "https://bilinc.space"
 CONFIG_DIR_ENV = "BILINC_CONFIG_DIR"
 CONFIG_FILE_NAME = "config.json"
@@ -177,7 +181,10 @@ def request(method, url, headers, body, timeout):
         body = json.dumps(body, separators=(",", ":")).encode("utf-8")
     elif isinstance(body, str):
         body = body.encode("utf-8")
-    req = urllib.request.Request(url, data=body, headers=dict(headers or {}), method=method)
+    headers = dict(headers or {})
+    # Cloudflare Browser Integrity Check blocks the default Python-urllib agent (error 1010).
+    headers.setdefault("User-Agent", USER_AGENT)
+    req = urllib.request.Request(url, data=body, headers=headers, method=method)
     handlers = [_NoRedirect()]
     if url.lower().startswith("https:"):
         handlers.append(urllib.request.HTTPSHandler(context=ssl_context()))

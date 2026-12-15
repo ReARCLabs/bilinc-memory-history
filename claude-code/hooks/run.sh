@@ -8,6 +8,14 @@ if [ -z "$ROOT" ]; then
   ROOT="$(cd "$(dirname "$0")/.." 2>/dev/null && pwd)" || exit 0
 fi
 
+# Bilinc Trace runs on every tool call, so while it is off (no marker file) no Python is started at all.
+case "${1:-}" in
+  TracePre|TracePost)
+    STORE="${BILINC_MEMORY_HOME:-$HOME/.bilinc/memory-history/${BILINC_MEMORY_AGENT:-claude-code}}"
+    [ -f "$STORE/trace/on" ] || exit 0
+    ;;
+esac
+
 PY="$(command -v python3 2>/dev/null)" || exit 0
 [ -n "$PY" ] || exit 0
 

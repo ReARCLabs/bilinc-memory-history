@@ -11,10 +11,12 @@ import os
 import sys
 
 MAX_STDIN = 4 * 1024 * 1024  # 4 MiB: a 1 MiB Write payload fits with JSON escaping
-EVENTS = ("PostToolUse", "FileChanged", "SessionStart", "Stop")
+#: TracePre / TracePost are the PreToolUse / PostToolUse hooks of Bilinc Trace (opt-in), kept apart from capture.
+EVENTS = ("PostToolUse", "FileChanged", "SessionStart", "Stop", "TracePre", "TracePost")
+TRACE = {"TracePre": "PreToolUse", "TracePost": "PostToolUse"}
 # Hard wall-clock stop. Claude Code does not enforce `timeout` on async hooks,
 # so we enforce it ourselves (POSIX only; harmless no-op elsewhere).
-ALARM_SECONDS = {"SessionStart": 12, "FileChanged": 8, "PostToolUse": 25, "Stop": 25}
+ALARM_SECONDS = {"SessionStart": 12, "FileChanged": 8, "PostToolUse": 25, "Stop": 25, "TracePre": 3, "TracePost": 10}
 
 
 def _quit(code=0):
@@ -56,10 +58,15 @@ def main(argv):
     if payload is None:
         return 0
     named = payload.get("hook_event_name")
-    if named is not None and named != event:
+    if named is not None and named != TRACE.get(event, event):
         return 0
     lib = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "lib")
     sys.path.insert(0, lib)
+    if event in TRACE:
+        from bilinc_memory import trace
+
+        trace.handle(TRACE[event], payload)
+        return 0
     from bilinc_memory import capture
 
     result = capture.handle(event, payload)
