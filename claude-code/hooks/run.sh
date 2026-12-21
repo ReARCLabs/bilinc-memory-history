@@ -10,7 +10,7 @@ fi
 
 # Bilinc Trace runs on every tool call, so while it is off (no marker file) no Python is started at all.
 case "${1:-}" in
-  TracePre|TracePost)
+  TracePre|TracePost|TracePostFailure)
     STORE="${BILINC_MEMORY_HOME:-$HOME/.bilinc/memory-history/${BILINC_MEMORY_AGENT:-claude-code}}"
     [ -f "$STORE/trace/on" ] || exit 0
     ;;

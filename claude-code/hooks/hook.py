@@ -11,12 +11,13 @@ import os
 import sys
 
 MAX_STDIN = 4 * 1024 * 1024  # 4 MiB: a 1 MiB Write payload fits with JSON escaping
-#: TracePre / TracePost are the PreToolUse / PostToolUse hooks of Bilinc Trace (opt-in), kept apart from capture.
-EVENTS = ("PostToolUse", "FileChanged", "SessionStart", "Stop", "TracePre", "TracePost")
-TRACE = {"TracePre": "PreToolUse", "TracePost": "PostToolUse"}
+# Keep opt-in Trace hooks separate from successful memory capture.
+TRACE = {"TracePre": "PreToolUse", "TracePost": "PostToolUse", "TracePostFailure": "PostToolUseFailure"}
+EVENTS = ("PostToolUse", "FileChanged", "SessionStart", "Stop", *TRACE)
 # Hard wall-clock stop. Claude Code does not enforce `timeout` on async hooks,
 # so we enforce it ourselves (POSIX only; harmless no-op elsewhere).
-ALARM_SECONDS = {"SessionStart": 12, "FileChanged": 8, "PostToolUse": 25, "Stop": 25, "TracePre": 3, "TracePost": 10}
+ALARM_SECONDS = {"SessionStart": 12, "FileChanged": 8, "PostToolUse": 25, "Stop": 25,
+                 "TracePre": 3, "TracePost": 10, "TracePostFailure": 10}
 
 
 def _quit(code=0):
@@ -45,7 +46,8 @@ def _read_payload():
 
 def main(argv):
     event = argv[1] if len(argv) > 1 else ""
-    if event not in EVENTS:
+    sender = event == "TraceFlush" and len(argv) == 3
+    if event not in EVENTS and not sender:
         return 0
     try:
         import signal
@@ -54,18 +56,24 @@ def main(argv):
         signal.alarm(ALARM_SECONDS.get(event, 10))
     except Exception:
         pass
+    lib = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "lib")
+    sys.path.insert(0, lib)
+    if sender:
+        from bilinc_memory import trace
+
+        with os.fdopen(int(argv[2]), "a") as lock:
+            trace.flush(_claimed=lock)
+        return 0
     payload = _read_payload()
     if payload is None:
         return 0
     named = payload.get("hook_event_name")
     if named is not None and named != TRACE.get(event, event):
         return 0
-    lib = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "lib")
-    sys.path.insert(0, lib)
     if event in TRACE:
         from bilinc_memory import trace
 
-        trace.handle(TRACE[event], payload)
+        trace.handle(TRACE[event], payload, worker=os.path.realpath(__file__))
         return 0
     from bilinc_memory import capture
 

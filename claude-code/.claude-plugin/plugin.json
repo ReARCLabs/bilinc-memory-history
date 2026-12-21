@@ -1,7 +1,7 @@
 {
   "name": "bilinc",
   "displayName": "Bilinc",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Version history and undo for Claude Code memory (auto memory and your user CLAUDE.md). Local by default; Cloud is opt-in per project.",
   "author": {
     "name": "ReARC Labs",

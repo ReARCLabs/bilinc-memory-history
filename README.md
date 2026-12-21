@@ -60,9 +60,10 @@ To use Cloud you need a Bilinc API key. The commands that skills run cannot read
 
 Trace records, for your Bilinc Cloud workspace, which memories each completed tool call read. It is off until you run `/bilinc:trace on`, and `/bilinc:trace off` stops it.
 
-- **What is sent:** for a Bilinc recall, just its `recall_id`. For a Bilinc remember or revise, the key and its new version. For other tools, the tool name, a sha256 of its input and whether it worked; Read, Glob, Grep and LS are skipped. Recalled memories and a tool's input or output are never sent.
+- **What is sent:** successful Bilinc recalls report the `recall_id`. Successful remember or revise calls report the key and its new version. Other actions report the tool name, SHA-256 input digest and outcome. Failed or interrupted calls use that same format with outcome `error`, even for Bilinc tools. Trace skips Read, Glob, Grep and LS. It never sends recalled content, raw tool inputs, outputs or error messages.
 - **The key:** if this machine is signed in with `bilinc login`, `trace on` asks Bilinc for a trace key for this machine and saves it in `~/.config/bilinc/config.json` (0600). A trace key sends trace events and nothing else: it cannot read or change memory, and it stops working when the key that asked for it is revoked; run `/bilinc:trace on` again after that. Without `bilinc login`, create a trace key on bilinc.space and save it in the plugin setting `trace_api_key`.
-- Events wait in `~/.bilinc/memory-history/claude-code/trace/` and are sent in the background, so a slow network does not hold a session up.
+- Events wait in `~/.bilinc/memory-history/claude-code/trace/`. The completion hook starts one short-lived background sender per store. It returns without waiting for the network. A later completion retries a pending batch after backoff.
+- `/bilinc:trace off` stops collection and further batches. A request already in flight may finish. Pending events stay local until Trace is enabled for the same workspace again.
 
 ### Commands
 

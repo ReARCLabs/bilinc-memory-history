@@ -48,6 +48,23 @@
         ]
       }
     ],
+    "PostToolUseFailure": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/run.sh",
+              "TracePostFailure"
+            ],
+            "async": true,
+            "timeout": 10
+          }
+        ]
+      }
+    ],
     "FileChanged": [
       {
         "hooks": [

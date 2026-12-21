@@ -17,9 +17,10 @@ The user typed: `$ARGUMENTS`. `<action>` is `on`, `off` or `status`; use `status
 
 Show the output as it is.
 
-What Trace sends while it is on: for a Bilinc recall only its `recall_id`; for a Bilinc remember or revise the key and
-its new version; for other tools (Read, Glob, Grep and LS are skipped) the tool name, a sha256 of its input and whether
-it worked. Never the recalled memories, never a tool's input or output.
+Successful Bilinc recalls report the `recall_id`. Successful remember or revise calls report the key and its new version.
+Other actions report the tool name, SHA-256 input digest and outcome. Failed or interrupted calls use that same format
+with outcome `error`, even for Bilinc tools. Trace skips Read, Glob, Grep and LS. It never sends recalled content,
+raw tool inputs, outputs or error messages.
 
 `on` needs no key from the user when this computer is signed in with `bilinc login`: it asks Bilinc for a trace-only
 key for this computer (it cannot read or change memory) and saves it as `trace_api_key` in `~/.config/bilinc/config.json`.

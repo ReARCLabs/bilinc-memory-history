@@ -1,5 +1,5 @@
 name: bilinc-memory-history
-version: 0.3.0
+version: 0.4.0
 description: "Version history and undo for Hermes memory (MEMORY.md and USER.md of the profile it is enabled in). Local only: nothing leaves your machine."
 author: "ReARC Labs"
 provides_hooks:

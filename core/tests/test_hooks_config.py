@@ -11,6 +11,7 @@ import stat
 import subprocess
 import tempfile
 import unittest
+from pathlib import Path
 
 ROOT = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "claude-code")
 HOOKS_JSON = os.path.join(ROOT, "hooks", "hooks.json")
@@ -43,7 +44,8 @@ class HooksJsonTests(unittest.TestCase):
     def test_top_level_wrapper(self):
         self.assertIn("hooks", self.doc)
         self.assertTrue(set(self.doc) <= {"description", "hooks"})
-        self.assertEqual(set(self.events), {"SessionStart", "PreToolUse", "PostToolUse", "FileChanged", "Stop"})
+        self.assertEqual(set(self.events), {"SessionStart", "PreToolUse", "PostToolUse", "PostToolUseFailure",
+                                            "FileChanged", "Stop"})
 
     def test_every_hook_runs_run_sh_in_exec_form_with_its_event(self):
         for event, groups in self.events.items():
@@ -54,7 +56,7 @@ class HooksJsonTests(unittest.TestCase):
                     self.assertEqual(h["type"], "command")
                     self.assertEqual(h["command"], "sh")  # exec form: no shell parsing, no quoting traps
                     # Trace (opt-in) runs on every tool call under its own names, kept apart from memory capture.
-                    expected = {"PreToolUse": "TracePre"}.get(event, event)
+                    expected = {"PreToolUse": "TracePre", "PostToolUseFailure": "TracePostFailure"}.get(event, event)
                     if event == "PostToolUse" and group.get("matcher") == "*":
                         expected = "TracePost"
                     self.assertEqual(h["args"], ["${CLAUDE_PLUGIN_ROOT}/hooks/run.sh", expected])
@@ -70,6 +72,11 @@ class HooksJsonTests(unittest.TestCase):
         self.assertEqual(h["timeout"], 10)
         self.assertEqual(trace["matcher"], "*")
         self.assertIs(trace["hooks"][0]["async"], True)
+        (failure,) = self.events["PostToolUseFailure"]
+        self.assertEqual(failure["matcher"], "*")
+        (handler,) = failure["hooks"]
+        self.assertIs(handler["async"], True)
+        self.assertEqual(handler["timeout"], 10)
 
     def test_trace_pre_tool_use_is_short_and_synchronous(self):
         (group,) = self.events["PreToolUse"]
@@ -197,6 +204,106 @@ class RunShTests(unittest.TestCase):
         os.makedirs(empty)
         r = self.run_sh([empty])
         self.assertEqual((r.returncode, r.stdout, r.stderr), (0, b"", b""))
+
+    def test_trace_off_skips_python_for_all_tool_hooks(self):
+        python = Path(self.tmp, "python3")
+        python.write_text("#!/bin/sh\nexit 17\n")
+        python.chmod(0o755)
+        for event in ("TracePre", "TracePost", "TracePostFailure"):
+            r = self.run_sh([self.tmp], event=event)
+            self.assertEqual((r.returncode, r.stdout, r.stderr), (0, b"", b""), event)
+
+    @unittest.skipUnless(os.name == "posix", "Claude Code sh launcher")
+    def test_completion_returns_before_the_receiver_answers_and_drains_concurrent_events(self):
+        import threading
+        import time
+        from concurrent.futures import ThreadPoolExecutor
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+        folder = Path(self.tmp, "b", "trace")
+        folder.mkdir(parents=True)
+        folder.parent.chmod(0o700)
+        (folder / "on").touch()
+        received, release = threading.Event(), threading.Event()
+        batches = []
+
+        class Sink(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_POST(self):
+                events = json.loads(self.rfile.read(int(self.headers["Content-Length"])))["events"]
+                batches.append(events)
+                received.set()
+                if not release.wait(5):
+                    return
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(json.dumps({"results": [{"status": "stored"} for _ in events]}).encode())
+
+        with ThreadingHTTPServer(("127.0.0.1", 0), Sink) as server, ThreadPoolExecutor(2) as pool:
+            env = {"BILINC_BASE_URL": "http://127.0.0.1:%s" % server.server_port,
+                   "BILINC_TRACE_API_KEY": "local-fixture-only"}
+
+            def run(name, ident):
+                payload = {"session_id": "demo", "prompt_id": "p", "tool_use_id": ident,
+                           "tool_name": "Bash", "tool_input": {"data": "omitted"}}
+                if name == "TracePostFailure":
+                    payload["error"] = "omitted"
+                return self.run_sh(os.get_exec_path(), json.dumps(payload).encode(), name, env)
+
+            pool.submit(server.serve_forever, 0.02)
+            try:
+                task = pool.submit(run, "TracePost", "first")
+                self.assertTrue(received.wait(4))
+                # The peer has accepted the POST, but cannot answer until we let it.
+                for result in (task.result(timeout=1.5), run("TracePostFailure", "second")):
+                    self.assertEqual((result.returncode, result.stdout, result.stderr), (0, b"", b""))
+                self.assertEqual(len(batches), 1)
+                release.set()
+                deadline = time.monotonic() + 4
+                state = folder / "state.json"
+                while time.monotonic() < deadline:
+                    if state.exists() and _load(state).get("sent_total") == 2:
+                        break
+                    time.sleep(0.02)
+                self.assertEqual(_load(state)["sent_total"], 2)
+                self.assertEqual((folder / "spool.jsonl").read_bytes(), b"")
+                self.assertEqual([[event["outcome"] for event in batch] for batch in batches], [["ok"], ["error"]])
+                self.assertNotIn("omitted", json.dumps(batches))
+            finally:
+                release.set()
+                server.shutdown()
+
+    def test_packaged_failure_hook_is_silent_and_spools_only_matching_events(self):
+        store = Path(self.tmp, "b")
+        store.mkdir(mode=0o700)
+        folder = store / "trace"
+        folder.mkdir()
+        (folder / "on").touch()  # No trace key in the isolated HOME.
+        payload = {"session_id": "s", "prompt_id": "p", "tool_use_id": "t", "tool_name": "Write",
+                   "tool_input": {"content": "private"}}
+
+        def run(event, data):
+            r = self.run_sh(os.get_exec_path(), stdin=data, event=event)
+            self.assertEqual((r.returncode, r.stdout), (0, b""))
+            self.assertNotIn(b"private", r.stderr)
+
+        run("TracePre", json.dumps({**payload, "hook_event_name": "PreToolUse"}).encode())
+        spool = folder / "spool.jsonl"
+        failure = json.dumps({**payload, "hook_event_name": "PostToolUseFailure", "is_interrupt": True}).encode()
+        for bad in (b"{private", b" " * (4 * 1024 * 1024) + failure,
+                    json.dumps({**payload, "hook_event_name": "PostToolUse"}).encode()):
+            run("TracePostFailure", bad)
+        self.assertFalse(spool.exists())
+        self.assertEqual(len(list(folder.glob("pre-*"))), 1)
+        run("TracePostFailure", failure)
+        event = _load(spool)
+        self.assertEqual((event["kind"], event["outcome"]), ("tool_event", "error"))
+        self.assertIn("duration_ms", event)
+        self.assertNotIn("private", _read(spool))
+        self.assertFalse(list(folder.glob("pre-*")))
 
     def test_runs_python3_in_isolated_mode_with_hook_py_and_event(self):
         fake = os.path.join(self.tmp, "fakebin")
